@@ -22,6 +22,8 @@ const feed = fs.existsSync(FEED)
 const cById = new Map(feed.catches.map(c => [c.id, c]));
 const wById = new Map(feed.waypoints.map(w => [w.id, w]));
 const anglers = new Set(feed.anglers);
+const anglersBefore = anglers.size;
+const waypointsBefore = wById.size;
 let added = 0, photos = 0;
 
 for (const f of files) {
@@ -44,7 +46,11 @@ for (const f of files) {
   console.log(`merged ${f}`);
 }
 
-if (!added && !photos && fs.existsSync(FEED)) {
+// A file can carry no new catches but still add a waypoint or an angler name -
+// those used to be silently dropped by this early exit.
+const newAnglers = anglers.size - anglersBefore;
+const newWaypoints = wById.size - waypointsBefore;
+if (!added && !photos && !newAnglers && !newWaypoints && fs.existsSync(FEED)) {
   console.log('feed unchanged: nothing new in those files');
   process.exit(0);
 }
@@ -56,5 +62,5 @@ feed.exported = new Date().toISOString();
 
 fs.writeFileSync(FEED, JSON.stringify(feed));
 const mb = (fs.statSync(FEED).size / 1024 / 1024).toFixed(1);
-console.log(`feed: ${feed.catches.length} catches (${added} new, ${photos} photos), ${feed.waypoints.length} waypoints, ${mb} MB`);
+console.log(`feed: ${feed.catches.length} catches (${added} new, ${photos} photos), ${feed.waypoints.length} waypoints (${newWaypoints} new), ${feed.anglers.length} anglers (${newAnglers} new), ${mb} MB`);
 console.log('Now: git add data/shared-trip.json && git commit && git push');

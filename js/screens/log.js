@@ -331,13 +331,17 @@ async function exportTrip() {
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: json,
       });
+      if (!res.ok) throw new Error(`inbox returned HTTP ${res.status}`);
       const out = await res.json();
       if (out && out.ok) {
         toast('✅ Uploaded! It joins everyone’s leaderboard at the next trip sync.');
         return;
       }
-      throw new Error(out && out.error);
-    } catch {
+      throw new Error((out && out.error) || 'inbox rejected the upload');
+    } catch (err) {
+      // Keep the reason: without it a silent fallback to the share sheet is the
+      // only symptom, and there is nothing to go on afterwards.
+      console.warn('TightLines: trip upload failed', err);
       toast('Upload didn’t go through — sharing the file instead');
     }
   }

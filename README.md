@@ -19,6 +19,42 @@ node dev-server.mjs
 
 Then open http://localhost:8123.
 
+## How the trip feed updates
+
+Four separate pieces, and the fish log only moves when all four run:
+
+1. **Phone → Drive.** The Log screen's Share button POSTs the trip file to the
+   Apps Script inbox (`scripts/trip-inbox.gs`, URL in `js/config.js`), which
+   saves it into the `TightLines Catches` folder. This script *only* drops files
+   in Drive — it never touches the published log.
+2. **Drive → feed.** `scripts/auto-sync.mjs` lists that folder, downloads
+   anything new, merges it into `data/shared-trip.json`, commits and pushes.
+3. **Schedule.** `.github/workflows/trip-sync.yml` runs step 2 every 30 minutes.
+   GitHub only honours `schedule:` on the **default branch**, so this file must
+   be on `master` to fire at all, and GitHub disables scheduled workflows after
+   60 days of repo inactivity.
+4. **Feed → phones.** Each phone re-fetches `data/shared-trip.json` on load and
+   merges new catches into its own log.
+
+Checking each link when the log looks stale:
+
+```bash
+# Is the Apps Script deployment alive? Open the /exec URL — it answers a GET
+# with {"ok":true,...} and a live file count.
+
+node scripts/auto-sync.mjs --dry-run   # what would it pull from Drive?
+node scripts/auto-sync.mjs             # pull, merge, commit, push
+node scripts/merge-trip.mjs a.json b.json   # merge files you already have
+```
+
+`auto-sync.mjs` exits non-zero on a real fault (folder unreadable, a download
+failed, push rejected) so a scheduled run goes red rather than looking like a
+quiet "nothing new". `.sync-state.json` is only a download cache — deleting it
+re-reads every file, which is harmless because merges dedupe by catch id.
+
+**The Drive folder must stay shared "Anyone with the link".** The sync reads it
+unauthenticated; if sharing is turned off, the listing comes back empty.
+
 ## Deploying
 
 Static files only — host the folder (minus `node_modules/`, `research/`, `dev-server.mjs`) on any HTTPS static host (GitHub Pages, Netlify, Cloudflare Pages). HTTPS is required for PWA install + offline mode.

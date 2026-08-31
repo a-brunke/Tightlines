@@ -1,0 +1,53 @@
+# Runs the Drive-to-feed sync on a schedule so the trip feed updates itself.
+#
+# NOTE: GitHub only runs `schedule` triggers from the repository's DEFAULT
+# branch, so this file has to land on master before it will ever fire.
+# Scheduled runs are also best-effort (they can lag under load) and GitHub
+# disables them after 60 days with no repo activity.
+name: Trip feed sync
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'   # every 30 minutes
+  workflow_dispatch:         # ...and on demand from the Actions tab
+
+# Only one sync at a time: two concurrent runs would race on the same commit.
+concurrency:
+  group: trip-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # .sync-state.json is gitignored and does not survive a fresh runner, so
+      # every run re-reads the folder. That is safe -- merge-trip.mjs dedupes by
+      # catch id -- and the cache just saves re-downloading known files.
+      - name: Restore sync state
+        uses: actions/cache/restore@v4
+        with:
+          path: .sync-state.json
+          key: trip-sync-state-${{ github.run_id }}
+          restore-keys: trip-sync-state-
+
+      - name: Sync trip feed
+        run: |
+          git config user.name  "tightlines-sync[bot]"
+          git config user.email "tightlines-sync[bot]@users.noreply.github.com"
+          node scripts/auto-sync.mjs
+
+      - name: Save sync state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .sync-state.json
+          key: trip-sync-state-${{ github.run_id }}
